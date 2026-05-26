@@ -8,11 +8,11 @@ import {
   Volume2, 
   VolumeX, 
   ListMusic, 
-  Maximize2, 
-  Minimize2,
-  List,
   Sparkles,
-  FileText
+  FileText,
+  Sliders,
+  Gauge,
+  Activity
 } from 'lucide-react';
 
 interface AudioPlayerProps {
@@ -42,10 +42,20 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     toggleMute,
     nextTrack,
     prevTrack,
-    triggerAudioContext
+    triggerAudioContext,
+    
+    // DSP Equalizer & Speed from Context
+    eqGains,
+    eqPreset,
+    changeEqGain,
+    applyEqPreset,
+    playbackRate,
+    changePlaybackRate,
+    audioStats
   } = useAudioEngine();
 
   const [showQueueDropdown, setShowQueueDropdown] = useState(false);
+  const [showEqPanel, setShowEqPanel] = useState(false);
 
   // Time formatter (seconds -> mm:ss)
   const formatTime = (time: number) => {
@@ -68,7 +78,6 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
   // Keyboard shortcut controls: Spacebar to play/pause
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Ignore when typing in input/textarea/select fields
       const activeElement = document.activeElement;
       if (
         activeElement && (
@@ -99,16 +108,101 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
     );
   }
 
+  const eqFrequencies = ['60Hz', '230Hz', '910Hz', '4kHz', '14kHz'];
+
   return (
-    <div className="h-24 border-t border-white/5 glass-panel fixed bottom-0 left-0 right-0 z-50 px-6 flex items-center justify-between gap-6 bg-slate-950/85">
-      {/* 1. Track Info (Left Side) */}
+    <div className="h-24 border-t border-white/5 glass-panel fixed bottom-0 left-0 right-0 z-50 px-6 flex items-center justify-between gap-6 bg-slate-950/90 relative">
+      
+      {/* ========================================================================= */}
+      {/* 5-BAND DSP EQUALIZER PANEL DRAWER (Sliding up above Player) */}
+      {/* ========================================================================= */}
+      {showEqPanel && (
+        <div className="absolute bottom-24 left-6 right-6 w-auto glass-panel border border-white/5 bg-slate-950/95 shadow-2xl p-5 flex flex-col gap-4 rounded-2xl z-50 animate-slide-up max-w-2xl mx-auto">
+          {/* Header */}
+          <div className="flex items-center justify-between border-b border-white/5 pb-2">
+            <div className="flex items-center gap-2">
+              <Sliders className="w-4 h-4 text-indigo-400" />
+              <span className="text-xs font-extrabold uppercase tracking-wider text-slate-300">
+                DSP 5-Band Parametric Equalizer
+              </span>
+            </div>
+            
+            {/* Dynamic Telemetry HUD */}
+            <div className="flex items-center gap-3 text-[9px] font-bold text-slate-500 bg-black/40 px-2.5 py-1 rounded-lg">
+              <span>RATE: <strong className="text-cyan-400">{audioStats.sampleRate}Hz</strong></span>
+              <span>DEV: <strong className="text-indigo-400">{audioStats.channels === 2 ? 'STEREO' : 'MONO'}</strong></span>
+              <span className="flex items-center gap-1">
+                STATE: 
+                <span className={`w-1.5 h-1.5 rounded-full ${audioStats.state === 'running' ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                <strong className="text-slate-300 capitalize">{audioStats.state}</strong>
+              </span>
+            </div>
+          </div>
+
+          {/* Preset buttons */}
+          <div className="flex gap-2 justify-start shrink-0">
+            {['flat', 'bass', 'electronic', 'lofi', 'vocal'].map(preset => (
+              <button
+                key={preset}
+                onClick={() => applyEqPreset(preset)}
+                className={`px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase transition-all ${
+                  eqPreset === preset 
+                    ? 'bg-indigo-600 text-white shadow-md' 
+                    : 'bg-white/5 text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {preset === 'bass' ? 'Bass Boost' : preset === 'vocal' ? 'Vocal' : preset}
+              </button>
+            ))}
+          </div>
+
+          {/* Sliders Grid */}
+          <div className="grid grid-cols-5 gap-3.5 items-center justify-center py-2 h-36">
+            {eqGains.map((gain, index) => (
+              <div key={index} className="flex flex-col items-center gap-2 h-full justify-between">
+                <span className="text-[10px] font-bold text-slate-400">{eqFrequencies[index]}</span>
+                
+                {/* Vertical Slider Wrapper */}
+                <div className="flex-1 flex items-center justify-center relative w-6">
+                  <input
+                    type="range"
+                    min="-12"
+                    max="12"
+                    step="0.5"
+                    value={gain}
+                    onChange={(e) => changeEqGain(index, parseFloat(e.target.value))}
+                    className="h-20 w-1 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-indigo-500"
+                    style={{ 
+                      writingMode: 'vertical-lr', 
+                      direction: 'rtl',
+                      WebkitAppearance: 'slider-vertical' 
+                    }}
+                  />
+                </div>
+                
+                <span className="text-[9px] font-bold text-indigo-400">{gain > 0 ? `+${gain}` : gain} dB</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* 1. Track Info & Spinning Vinyl (Left Side) */}
+      {/* ========================================================================= */}
       <div className="flex items-center gap-4.5 w-1/4 min-w-[200px]">
+        {/* Album Cover Art Spin */}
         <div className="relative group/cover w-14 h-14 rounded-lg overflow-hidden shrink-0 border border-white/10 shadow-md">
           <img 
             src={currentTrack.coverUrl} 
             alt={currentTrack.title} 
-            className="w-full h-full object-cover group-hover/cover:scale-105 transition-transform duration-500"
+            className={`w-full h-full object-cover transition-transform duration-500 ${
+              isPlaying ? 'animate-[spin_8s_linear_infinite]' : ''
+            }`}
           />
+          {/* Vinyl groove circle overlay for premium visual cue */}
+          <div className="absolute inset-0 rounded-full border border-white/10 pointer-events-none bg-gradient-to-tr from-transparent via-white/5 to-transparent mix-blend-overlay" />
+          
           <button 
             onClick={() => setShowVisualizerPanel(!showVisualizerPanel)}
             className={`absolute inset-0 bg-black/60 flex items-center justify-center opacity-0 group-hover/cover:opacity-100 transition-opacity ${
@@ -121,8 +215,11 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
         </div>
 
         <div className="min-w-0 flex flex-col">
-          <span className="text-sm font-bold text-slate-100 truncate hover:underline cursor-pointer">
+          <span className="text-sm font-bold text-slate-100 truncate hover:underline cursor-pointer flex items-center gap-1.5">
             {currentTrack.title}
+            {isPlaying && (
+              <Activity className="w-3.5 h-3.5 text-indigo-400 animate-pulse" />
+            )}
           </span>
           <span className="text-xs text-slate-400 truncate hover:text-slate-200 cursor-pointer mt-0.5">
             {currentTrack.artist}
@@ -130,7 +227,9 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
         </div>
       </div>
 
+      {/* ========================================================================= */}
       {/* 2. Playback Controls & Progress Bar (Center) */}
+      {/* ========================================================================= */}
       <div className="flex flex-col items-center gap-2 flex-1 max-w-xl">
         {/* Buttons */}
         <div className="flex items-center gap-5">
@@ -187,8 +286,42 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
         </div>
       </div>
 
-      {/* 3. Auxiliary Controls (Right Side) */}
-      <div className="flex items-center justify-end gap-4 w-1/4 min-w-[200px]">
+      {/* ========================================================================= */}
+      {/* 3. Auxiliary Controls & EQ Toggle (Right Side) */}
+      {/* ========================================================================= */}
+      <div className="flex items-center justify-end gap-3.5 w-1/4 min-w-[200px]">
+        {/* Equalizer Drawer Panel Trigger */}
+        <button
+          onClick={() => {
+            triggerAudioContext();
+            setShowEqPanel(!showEqPanel);
+          }}
+          className={`p-2 rounded-lg transition-all ${
+            showEqPanel ? 'text-indigo-400 bg-indigo-500/10 neon-border-glow' : 'text-slate-400 hover:text-white'
+          }`}
+          title="Toggle Parametric DSP Equalizer"
+        >
+          <Sliders className="w-4.5 h-4.5" />
+        </button>
+
+        {/* Playback Rate / Speed Controller */}
+        <div className="flex items-center gap-1 text-[10px] font-bold text-slate-400 bg-white/5 border border-white/5 rounded-lg px-2 py-1.5">
+          <Gauge className="w-3.5 h-3.5 text-indigo-400" />
+          <select
+            value={playbackRate}
+            onChange={(e) => changePlaybackRate(parseFloat(e.target.value))}
+            className="bg-transparent border-none text-[10px] font-bold text-slate-300 cursor-pointer outline-none p-0 focus:ring-0"
+            style={{ padding: 0 }}
+          >
+            <option value="0.5" className="bg-slate-950 text-slate-300">0.5x</option>
+            <option value="0.8" className="bg-slate-950 text-slate-300">0.8x</option>
+            <option value="1.0" className="bg-slate-950 text-slate-300">1.0x</option>
+            <option value="1.2" className="bg-slate-950 text-slate-300">1.2x</option>
+            <option value="1.5" className="bg-slate-950 text-slate-300">1.5x</option>
+            <option value="2.0" className="bg-slate-950 text-slate-300">2.0x</option>
+          </select>
+        </div>
+
         {/* Toggle Visualizer Screen Button */}
         <button
           onClick={() => setShowVisualizerPanel(!showVisualizerPanel)}
@@ -272,7 +405,7 @@ export const AudioPlayer: React.FC<AudioPlayerProps> = ({
             step="0.05"
             value={isMuted ? 0 : volume}
             onChange={handleVolumeBarChange}
-            className="w-20 h-1 bg-slate-800 hover:bg-slate-700 rounded-lg appearance-none cursor-pointer accent-indigo-500 [&::-webkit-slider-thumb]:w-2.5 [&::-webkit-slider-thumb]:h-2.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white"
+            className="w-16 h-1 bg-slate-800 hover:bg-slate-700 rounded-lg appearance-none cursor-pointer accent-indigo-500 [&::-webkit-slider-thumb]:w-2.5 [&::-webkit-slider-thumb]:h-2.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white"
           />
         </div>
       </div>

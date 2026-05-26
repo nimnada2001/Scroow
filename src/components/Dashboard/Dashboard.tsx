@@ -107,10 +107,10 @@ export const Dashboard: React.FC = () => {
               return (
                 <div 
                   key={track.id}
-                  className={`p-4 rounded-2xl glass-panel border flex items-center gap-4 group transition-all duration-300 relative ${
+                  className={`p-4 rounded-2xl glass-panel flex items-center gap-4 group transition-all duration-300 relative ${
                     isCurrent 
                       ? 'bg-indigo-600/10 border-indigo-500/30' 
-                      : 'bg-slate-900/10 border-white/5 hover:border-slate-700'
+                      : 'hover-glow-card bg-slate-900/10'
                   }`}
                 >
                   {/* Track Cover Image with Play/Pause button overlay */}
